@@ -1,0 +1,93 @@
+{
+  "slug": "ad-short",
+  "version": "1.0.0",
+  "name": "四格廣告短片包（12 秒賣點結構）",
+  "category": "ecom",
+  "tagline": "提煉自廣告工廠的四格爆款骨架（開頭鉤子 / 核心賣點 / 反轉證明 / CTA），支援 Codex 寫文案、單鏡切換 RunningHub / 即夢重拍與 0 點換開頭多版本。",
+  "default_aspect": "9:16",
+  "supported_aspects": ["9:16", "16:9", "1:1"],
+  "compose_capability": "studio.compose",
+  "doc_tabs": [
+    {
+      "kind": "brief",
+      "label": "四格企劃文案",
+      "description": "賣點、商品定位、使用的梗與四格文案拆解"
+    },
+    {
+      "kind": "script",
+      "label": "口播與字幕",
+      "description": "每格 3 秒內的強節奏旁白與大字賣點"
+    },
+    {
+      "kind": "storyboard",
+      "label": "四格分鏡",
+      "description": "每格獨立指定生成引擎、角色與聲音庫，支援保留中段只換開頭"
+    }
+  ],
+  "default_docs": {
+    "brief": "# 四格廣告企劃\n\n- **產品 / 專案**：示範短廣告（可隨時替換為你的遊戲或商品）\n- **核心賣點**：3 秒抓眼球 + 單鏡自由替換 + 零重工合片\n- **使用梗 / 手法**：反差痛點開場 + 視覺證明對比\n- **四格結構**：\n  1. 01 開頭鉤子（0-3s）：直擊受眾痛點\n  2. 02 賣點展示（3-6s）：展示核心價值與角色／產品\n  3. 03 反轉證明（6-9s）：呈現結果對比或替換彈性\n  4. 04 行動呼籲 CTA（9-12s）：明確收尾引導\n",
+    "script": "1. [鉤子] 你的廣告還在每次微調就整支重拍燒預算？\n2. [賣點] 四格結構鎖定核心賣點，角色、聲音與梗庫一鍵複用。\n3. [證明] 想換開頭測試流量？保留中段 0 點直換第 1 鏡！\n4. [CTA] 立即建立你的第一支四格廣告短片。"
+  },
+  "default_shots": [
+    {
+      "shot_key": "S01_hook",
+      "title": "01 開頭鉤子",
+      "track": "video",
+      "duration_ms": 3000,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "痛點鉤子：改一個開頭就要整支重剪重拍？",
+      "narration": "你的廣告還在每次微調就整支重拍燒預算？",
+      "params": {
+        "visual_style": "hook_bold",
+        "accent_color": "#FB7185",
+        "badge": "SLOT 01 · HOOK"
+      }
+    },
+    {
+      "shot_key": "S02_sell",
+      "title": "02 賣點展示",
+      "track": "video",
+      "duration_ms": 3000,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "核心賣點：四格模組化管理，角色與聲音庫跨片共用",
+      "narration": "四格結構鎖定核心賣點，角色、聲音與梗庫一鍵複用。",
+      "params": {
+        "visual_style": "feature_split",
+        "accent_color": "#F59E0B",
+        "badge": "SLOT 02 · SELL"
+      }
+    },
+    {
+      "shot_key": "S03_proof",
+      "title": "03 反轉證明",
+      "track": "video",
+      "duration_ms": 3000,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "自由換鏡：第 1 鏡交給即夢、第 2 鏡 RunningHub、旁白本機跑",
+      "narration": "想換開頭測試流量？保留中段 0 點直換第 1 鏡！",
+      "params": {
+        "visual_style": "contrast_proof",
+        "accent_color": "#34D399",
+        "badge": "SLOT 03 · PROOF"
+      }
+    },
+    {
+      "shot_key": "S04_cta",
+      "title": "04 行動呼籲 CTA",
+      "track": "video",
+      "duration_ms": 3000,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "一鍵合片＋匯出剪映，立即啟動廣告工廠流水線",
+      "narration": "立即建立你的第一支四格廣告短片。",
+      "params": {
+        "visual_style": "cta_clean",
+        "accent_color": "#F97316",
+        "badge": "SLOT 04 · CTA"
+      }
+    }
+  ]
+}

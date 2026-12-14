@@ -1,0 +1,147 @@
+name: studio-hub-standalone
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    mem_limit: 512m
+    environment:
+      POSTGRES_USER: ${STUDIO_PG_USER:-studio}
+      POSTGRES_PASSWORD: ${STUDIO_PG_PASSWORD:-studio_standalone_change_me}
+      POSTGRES_DB: ${STUDIO_PG_DB:-studio_hub}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${STUDIO_PG_USER:-studio} -d ${STUDIO_PG_DB:-studio_hub}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    mem_limit: 256m
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    # MinIO RELEASE.2025-09-07T16-13-09Z (digest-pinned; override via STUDIO_MINIO_IMAGE)
+    image: ${STUDIO_MINIO_IMAGE:-minio/minio@sha256:14cea493d9a34af32f524e538b8346cf79f3321eff8e708c1e2960462bd8936e}
+    restart: unless-stopped
+    mem_limit: 512m
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${STUDIO_S3_ACCESS_KEY:-studio_minio_admin}
+      MINIO_ROOT_PASSWORD: ${STUDIO_S3_SECRET_KEY:-studio_minio_secret_123456}
+    ports:
+      - "127.0.0.1:${STUDIO_MINIO_PORT:-19000}:9000"
+      - "127.0.0.1:${STUDIO_MINIO_CONSOLE_PORT:-19001}:9001"
+    volumes:
+      - minio_data:/data
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    restart: unless-stopped
+    mem_limit: 512m
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    environment:
+      STUDIO_ENV: ${STUDIO_ENV:-development}
+      STUDIO_NO_SPEND: ${STUDIO_NO_SPEND:-1}
+      STUDIO_HTTP_ADDR: 0.0.0.0:18080
+      STUDIO_PUBLIC_WEB_URL: ${STUDIO_PUBLIC_WEB_URL:-http://127.0.0.1:8080}
+      STUDIO_ALLOWED_ORIGINS: ${STUDIO_ALLOWED_ORIGINS:-http://127.0.0.1:8080}
+      STUDIO_TRUSTED_PROXIES: ${STUDIO_TRUSTED_PROXIES:-127.0.0.1,::1,172.16.0.0/12}
+      STUDIO_COOKIE_SECURE: ${STUDIO_COOKIE_SECURE:-false}
+      STUDIO_DATABASE_URL: postgres://${STUDIO_PG_USER:-studio}:${STUDIO_PG_PASSWORD:-studio_standalone_change_me}@postgres:5432/${STUDIO_PG_DB:-studio_hub}?sslmode=disable
+      STUDIO_REDIS_ADDR: redis:6379
+      STUDIO_S3_ENDPOINT: ${STUDIO_S3_ENDPOINT:-http://minio:9000}
+      STUDIO_S3_PUBLIC_ENDPOINT: ${STUDIO_S3_PUBLIC_ENDPOINT:-http://127.0.0.1:19000}
+      STUDIO_S3_REGION: ${STUDIO_S3_REGION:-us-east-1}
+      STUDIO_S3_ACCESS_KEY: ${STUDIO_S3_ACCESS_KEY:-studio_minio_admin}
+      STUDIO_S3_SECRET_KEY: ${STUDIO_S3_SECRET_KEY:-studio_minio_secret_123456}
+      STUDIO_S3_BUCKET: ${STUDIO_S3_BUCKET:-studio-hub}
+      STUDIO_S3_USE_SSL: ${STUDIO_S3_USE_SSL:-false}
+      STUDIO_WORKER_SECRET: ${STUDIO_WORKER_SECRET:-standalone_worker_secret_replace_me_32ch}
+      STUDIO_ADMIN_TOKEN: ${STUDIO_ADMIN_TOKEN:-standalone_admin_token_replace_me_32ch}
+      STUDIO_PACKS_DIR: /app/packs
+    volumes:
+      - ../packs:/app/packs:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:18080/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  router-worker:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    entrypoint: ["studio-worker"]
+    restart: unless-stopped
+    mem_limit: 512m
+    stop_grace_period: 20s
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      STUDIO_ENV: ${STUDIO_ENV:-development}
+      STUDIO_NO_SPEND: ${STUDIO_NO_SPEND:-1}
+      STUDIO_DATABASE_URL: postgres://${STUDIO_PG_USER:-studio}:${STUDIO_PG_PASSWORD:-studio_standalone_change_me}@postgres:5432/${STUDIO_PG_DB:-studio_hub}?sslmode=disable
+      STUDIO_REDIS_ADDR: redis:6379
+      STUDIO_S3_ENDPOINT: ${STUDIO_S3_ENDPOINT:-http://minio:9000}
+      STUDIO_S3_PUBLIC_ENDPOINT: ${STUDIO_S3_PUBLIC_ENDPOINT:-http://127.0.0.1:19000}
+      STUDIO_S3_REGION: ${STUDIO_S3_REGION:-us-east-1}
+      STUDIO_S3_ACCESS_KEY: ${STUDIO_S3_ACCESS_KEY:-studio_minio_admin}
+      STUDIO_S3_SECRET_KEY: ${STUDIO_S3_SECRET_KEY:-studio_minio_secret_123456}
+      STUDIO_S3_BUCKET: ${STUDIO_S3_BUCKET:-studio-hub}
+      STUDIO_S3_USE_SSL: ${STUDIO_S3_USE_SSL:-false}
+      STUDIO_WORKER_SECRET: ${STUDIO_WORKER_SECRET:-standalone_worker_secret_replace_me_32ch}
+      STUDIO_ADMIN_TOKEN: ${STUDIO_ADMIN_TOKEN:-standalone_admin_token_replace_me_32ch}
+      STUDIO_PACKS_DIR: /app/packs
+
+  studio-renderer:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.renderer
+    restart: unless-stopped
+    mem_limit: 1536m
+    stop_grace_period: 20s
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      STUDIO_API_URL: http://api:18080
+      STUDIO_WORKER_SECRET: ${STUDIO_WORKER_SECRET:-standalone_worker_secret_replace_me_32ch}
+      STUDIO_RENDERER_CAPABILITIES: studio.card,studio.compose
+      STUDIO_LEGACY_WORKER_TYPES: studio_renderer,channel_studio
+
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    mem_limit: 128m
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${STUDIO_WEB_PORT:-8080}:80"
+
+volumes:
+  pg_data:
+  redis_data:
+  minio_data:

@@ -1,0 +1,78 @@
+{
+  "slug": "meme-short",
+  "version": "1.0.0",
+  "name": "迷因反轉短片包（9 秒快節奏）",
+  "category": "meme",
+  "tagline": "3 鏡極簡迷因骨架（鋪梗 → 反轉 → 吐槽收尾），支援內建 0 點動態字卡，也隨時可將單鏡切給 RunningHub、即夢或 3D 偶戲 Worker。",
+  "default_aspect": "9:16",
+  "supported_aspects": ["9:16", "1:1"],
+  "compose_capability": "studio.compose",
+  "doc_tabs": [
+    {
+      "kind": "brief",
+      "label": "梗與切角",
+      "description": "這支片要戳哪個痛點、反轉點是什麼、目標受眾與標籤"
+    },
+    {
+      "kind": "script",
+      "label": "對白台詞",
+      "description": "三段快節奏吐槽台詞與字幕斷句"
+    },
+    {
+      "kind": "storyboard",
+      "label": "分鏡與來源",
+      "description": "逐鏡綁定角色、聲音與生成來源"
+    }
+  ],
+  "default_docs": {
+    "brief": "# 迷因反轉企劃\n\n- **核心梗 / 痛點**：改完一點東西要等 30 分鐘測試、還要在 5 個 AI 平台之間切來切去\n- **反轉切角**：大家以為他在剪大片，結果他只花 10 秒換了第 2 鏡的來源\n- **預期時長**：9 秒（3 鏡快剪）\n",
+    "script": "1. [鋪梗] 你以為做一支短片要開五個網頁、傳十次檔案？\n2. [反轉] 不，我只在剪輯台把第 2 鏡換成即夢重拍，其他全部 0 點保留。\n3. [收尾] 獨立工作室上線，改片從此不用整支重來！"
+  },
+  "default_shots": [
+    {
+      "shot_key": "S01_setup",
+      "title": "01 鋪梗拋痛點",
+      "track": "video",
+      "duration_ms": 3000,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "開五個平台、傳十次檔案、改一句台詞整支重算？",
+      "narration": "你以為做一支短片要開五個網頁、傳十次檔案？",
+      "params": {
+        "visual_style": "meme_setup",
+        "accent_color": "#F59E0B",
+        "badge": "MEME · 鋪梗"
+      }
+    },
+    {
+      "shot_key": "S02_twist",
+      "title": "02 靈魂反轉",
+      "track": "video",
+      "duration_ms": 3000,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "反轉：單鏡切換供應商重拍，角色聲音與配方原封不動！",
+      "narration": "錯！我只換第 2 鏡來源重拍，其他 0 點直接保留。",
+      "params": {
+        "visual_style": "meme_twist",
+        "accent_color": "#EF4444",
+        "badge": "TWIST · 反轉"
+      }
+    },
+    {
+      "shot_key": "S03_punchline",
+      "title": "03 吐槽收尾",
+      "track": "video",
+      "duration_ms": 3000,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "從靈感、角色庫到剪輯台，一套獨立工作室一次搞定。",
+      "narration": "獨立工作室就位，今天開始不再做平台搬運工！",
+      "params": {
+        "visual_style": "cta_clean",
+        "accent_color": "#10B981",
+        "badge": "PUNCHLINE · 收尾"
+      }
+    }
+  ]
+}

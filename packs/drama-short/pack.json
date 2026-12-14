@@ -1,0 +1,93 @@
+{
+  "slug": "drama-short",
+  "version": "1.0.0",
+  "name": "短劇切片與挑條包（12 秒場次）",
+  "category": "drama",
+  "tagline": "提煉自短劇工廠的場次結構（大綱 → 劇本對白 → 角色與聲音綁定 → 每鏡多版本 Take 挑條 → 0 點重剪），輕鬆重拍單一鏡頭而不影響全集。",
+  "default_aspect": "9:16",
+  "supported_aspects": ["9:16", "16:9"],
+  "compose_capability": "studio.compose",
+  "doc_tabs": [
+    {
+      "kind": "outline",
+      "label": "劇集大綱",
+      "description": "場次目標、衝突張力與情緒轉折"
+    },
+    {
+      "kind": "script",
+      "label": "場次劇本",
+      "description": "角色對白、微表情提示與停頓節奏"
+    },
+    {
+      "kind": "storyboard",
+      "label": "鏡頭挑條",
+      "description": "每鏡綁定角色定裝卡與聲音，並管理多版本 Take（v1 / v2 / v3）"
+    }
+  ],
+  "default_docs": {
+    "outline": "# 短劇單場大綱\n\n- **場次**：EP01 · 深夜書房對峙（12 秒精簡切片）\n- **人物**：林清晏（冷靜反擊）、沈衡（試探施壓）\n- **情緒弧線**：壓迫開場 → 言語交鋒 → 亮出底牌 → 懸念黑場\n",
+    "script": "【內景·書房·夜】\n1. [立鏡] 雨聲落在窗欞，燭火搖曳。\n2. [對峙] 沈衡：「你真以為，那份密檔還能保住你？」\n3. [反轉] 林清晏抬眼輕笑：「你看的，是三小時前的舊版本。」\n4. [懸念] 門外腳步聲驟停，門栓緩緩落下。\n"
+  },
+  "default_shots": [
+    {
+      "shot_key": "S01_establish",
+      "title": "01 氛圍立鏡",
+      "track": "video",
+      "duration_ms": 3000,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "深夜雨打書房窗欞，暖色燭光映出案上密函，低飽和電影氛圍",
+      "narration": "雨夜書房，燭火明滅，案上只留一封拆開的密函。",
+      "params": {
+        "visual_style": "drama_scene",
+        "accent_color": "#A78BFA",
+        "badge": "SCENE 01 · 立鏡"
+      }
+    },
+    {
+      "shot_key": "S02_confront",
+      "title": "02 衝突對峙",
+      "track": "video",
+      "duration_ms": 3000,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "中近景過肩鏡頭：沈衡逼近案前，冷聲試探",
+      "narration": "「你真以為，那份密檔還能保住你？」",
+      "params": {
+        "visual_style": "drama_scene",
+        "accent_color": "#C084FC",
+        "badge": "SCENE 02 · 對峙"
+      }
+    },
+    {
+      "shot_key": "S03_reveal",
+      "title": "03 亮牌反轉",
+      "track": "video",
+      "duration_ms": 3000,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "林清晏特寫抬眸輕笑，指尖輕點桌面另一份真件",
+      "narration": "「你看的，不過是三小時前的舊版本。」",
+      "params": {
+        "visual_style": "contrast_proof",
+        "accent_color": "#F472B6",
+        "badge": "SCENE 03 · 反轉"
+      }
+    },
+    {
+      "shot_key": "S04_cliffhanger",
+      "title": "04 懸念斷點",
+      "track": "video",
+      "duration_ms": 3000,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "門外腳步驟停，慢動作門栓落下，壓黑留懸念標題",
+      "narration": "門外腳步聲驟停——下一秒，門栓緩緩落下。",
+      "params": {
+        "visual_style": "drama_scene",
+        "accent_color": "#818CF8",
+        "badge": "SCENE 04 · 懸念"
+      }
+    }
+  ]
+}

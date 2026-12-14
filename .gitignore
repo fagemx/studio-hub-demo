@@ -1,0 +1,34 @@
+# Binaries & build artifacts
+.cache/
+bin/
+dist/
+tmp/
+*.exe
+*.dll
+*.so
+*.dylib
+*.test
+!deploy/Dockerfile.test
+*.out
+coverage.out
+
+# Environment & secrets
+.env
+.env.local
+.env.*.local
+
+# Frontend
+web/node_modules/
+web/dist/
+web/.vite/
+
+# Python workers
+**/__pycache__/
+**/.venv/
+**/venv/
+
+# OS & editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

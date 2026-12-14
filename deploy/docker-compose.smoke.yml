@@ -1,0 +1,31 @@
+# Release smoke override. Build/provision the studio-hub-smoke images first.
+# test-standalone.ps1 uses a fresh Compose project for every run and never builds
+# or pulls during verification. Only Nginx and MinIO publish loopback ports.
+services:
+  api:
+    image: studio-hub-smoke-api
+    pull_policy: never
+  router-worker:
+    image: studio-hub-smoke-router-worker
+    pull_policy: never
+  web:
+    image: studio-hub-smoke-web
+    pull_policy: never
+    networks: [default, ingress]
+  studio-renderer:
+    image: studio-hub-smoke-studio-renderer
+    pull_policy: never
+    environment:
+      STUDIO_NO_SPEND: "1"
+  minio:
+    networks: [default, ingress]
+
+networks:
+  default:
+    internal: true
+  # Docker Desktop does not publish host ports for internal-only containers.
+  # Only the two public gateways join this network; compute/data services stay
+  # on default. Disable outbound NAT and expose only loopback host bindings.
+  ingress:
+    driver_opts:
+      com.docker.network.bridge.enable_ip_masquerade: "false"

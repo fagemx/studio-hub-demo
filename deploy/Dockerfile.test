@@ -1,0 +1,12 @@
+FROM golang:1.26
+
+WORKDIR /src
+
+# Pre-warm module cache when go.mod/go.sum change
+COPY go.mod go.sum ./
+RUN go mod download
+
+COPY . .
+
+ENV CGO_ENABLED=1
+CMD ["go", "test", "-race", "-count=1", "-p", "2", "-parallel", "8", "-v", "./..."]

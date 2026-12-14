@@ -1,0 +1,104 @@
+{
+  "slug": "explainer-short",
+  "version": "1.0.0",
+  "name": "研究與數據講解短片包（14 秒資訊卡）",
+  "category": "youtube",
+  "tagline": "專為研究型講解打造：先寫研究筆記與數據來源 → 整理大綱與口播稿 → 4 張數據資訊卡秒出可播短片，隨時接本機配音或更換視覺供應商。",
+  "default_aspect": "16:9",
+  "supported_aspects": ["16:9", "9:16"],
+  "compose_capability": "studio.compose",
+  "doc_tabs": [
+    {
+      "kind": "research",
+      "label": "研究與數據",
+      "description": "整理文獻、爬蟲數據、KPI 指標與參考連結（可直接由本機 Codex 寫入）"
+    },
+    {
+      "kind": "outline",
+      "label": "論點大綱",
+      "description": "核心觀點、結構拆解與視覺圖表規劃"
+    },
+    {
+      "kind": "script",
+      "label": "口播稿",
+      "description": "逐段口播台詞與時間節奏"
+    },
+    {
+      "kind": "storyboard",
+      "label": "資訊卡分鏡",
+      "description": "每張資訊卡的數據指標、標題與配音來源"
+    }
+  ],
+  "default_docs": {
+    "research": "# 研究筆記與關鍵數據\n\n- **研究主題**：為什麼創作者 60% 的時間浪費在跨平台素材搬運？\n- **核心數據**：\n  - 平台切換成本：平均每支短片切換 4.8 個工具\n  - 重工比例：修改單一鏡頭導致重剪耗時 42%\n  - 來源遺失率：3 週後找回同一提示詞與種子成功率 < 25%\n- **資料來源**：內部工作室流程實測紀錄（可透過 Codex 接入最新 CSV / JSON 數據）\n",
+    "outline": "# 講解大綱（14 秒精簡版）\n\n1. **破題論點**：AI 影片慢的不是算圖，是工具割裂。\n2. **數據佐證**：展示 4.8x 平台切換 vs 1 套專案中樞。\n3. **機制拆解**：文件版本化 + 來源配方鎖定 + 0 點重剪。\n4. **結論行動**：把每個鏡頭變成可替換模組。\n",
+    "script": "1. [論點] AI 短片真正拖慢進度的不是算圖，而是分散在五個平台的素材。\n2. [數據] 實測顯示，創作者超過四成時間花在找回舊版本與重傳檔案。\n3. [拆解] 把研究、口播、角色庫與每鏡配方收進同一個專案，換工具零阻力。\n4. [結論] 系統不綁死任何供應商，哪個效果好就切哪個。"
+  },
+  "default_shots": [
+    {
+      "shot_key": "S01_thesis",
+      "title": "01 核心論點",
+      "track": "video",
+      "duration_ms": 3500,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "AI 創作真正的瓶頸不是模型，而是割裂的工作流",
+      "narration": "AI 短片真正拖慢進度的不是算圖，而是分散在五個平台的素材。",
+      "params": {
+        "visual_style": "explainer_hero",
+        "accent_color": "#38BDF8",
+        "badge": "THESIS · 論點"
+      }
+    },
+    {
+      "shot_key": "S02_data",
+      "title": "02 數據對比卡",
+      "track": "video",
+      "duration_ms": 3500,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "跨平台搬運耗時 42% vs 統一來源配方 0 點秒重剪",
+      "narration": "實測顯示，創作者超過四成時間花在找回舊版本與重傳檔案。",
+      "params": {
+        "visual_style": "data_chart",
+        "accent_color": "#818CF8",
+        "badge": "DATA · 數據",
+        "chart_bars": [
+          { "label": "舊流程搬運", "value": 85 },
+          { "label": "找回配方", "value": 64 },
+          { "label": "Studio Hub", "value": 18 }
+        ]
+      }
+    },
+    {
+      "shot_key": "S03_insight",
+      "title": "03 鬆耦合拆解",
+      "track": "video",
+      "duration_ms": 3500,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "研究筆記 → 角色與聲音庫 → 逐鏡自由切換供應商",
+      "narration": "把研究、口播、角色庫與每鏡配方收進同一個專案，換工具零阻力。",
+      "params": {
+        "visual_style": "feature_split",
+        "accent_color": "#2DD4BF",
+        "badge": "MECHANISM · 拆解"
+      }
+    },
+    {
+      "shot_key": "S04_takeaway",
+      "title": "04 關鍵結論",
+      "track": "video",
+      "duration_ms": 3500,
+      "capability": "studio.card",
+      "provider": "builtin_studio",
+      "prompt": "系統不綁死單一引擎，今天上線、明天隨時升級替換",
+      "narration": "系統不綁死任何供應商，哪個效果好就切哪個。",
+      "params": {
+        "visual_style": "cta_clean",
+        "accent_color": "#38BDF8",
+        "badge": "TAKEAWAY · 結論"
+      }
+    }
+  ]
+}
