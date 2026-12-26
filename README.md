@@ -22,6 +22,8 @@ A short-video workspace built with Go, PostgreSQL and React. Teams can compare t
 
 另一個分頁若沿用同一個識別碼，卻送出舊報價，過去也會收到成功回覆。現在 API 會回報衝突（HTTP 409）。[看修正前後的差別與併發測試](https://github.com/fagemx/studio-hub-demo/pull/1)
 
+如果斷線期間算圖失敗、點數已退回，重送原請求時，工作台會顯示「這筆任務已退款」。[只有新任務入列時](https://github.com/fagemx/studio-hub-demo/pull/2)，伺服器才會發出 `order.paid_queued` 事件並喚醒工作者。
+
 ## 三個設計決定
 
 - **同一個帳戶依序扣點。** [帳務服務](https://github.com/fagemx/studio-hub-demo/blob/5bf1b1a74592c868f092a2e1bca895f2b4b4e6a2/internal/billing/service.go#L304-L368) 先鎖定訂單與錢包，再核對餘額和請求識別碼。共用同一個錢包的訂單需要等鎖，換來的是每筆都依最新餘額判斷。重送相同請求會取回原結果。
