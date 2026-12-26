@@ -511,6 +511,7 @@ func (s *Service) ApproveSpend(ctx context.Context, in ApproveSpendInput) (Appro
 	}
 
 	var out ApproveSpendResult
+	var queuedRender bool
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		// Strict lock order: orders -> wallets -> credit_reservations
 		var ord Order
@@ -653,10 +654,16 @@ func (s *Service) ApproveSpend(ctx context.Context, in ApproveSpendInput) (Appro
 			Reservation: res,
 			Job:         job,
 		}
+		queuedRender = true
 		return nil
 	})
 	if err != nil {
 		return ApproveSpendResult{}, err
+	}
+	// Only a newly queued render needs a notification and a worker. The
+	// reservation can be reused even when this is the first render job.
+	if !queuedRender {
+		return out, nil
 	}
 
 	s.publish(ctx, realtime.Event{

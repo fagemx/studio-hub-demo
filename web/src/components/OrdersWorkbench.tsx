@@ -266,11 +266,19 @@ export function OrdersWorkbench({
       if (res.reservation?.wallet) {
         onWalletUpdated(res.reservation.wallet);
       }
-      onToast({
-        kind: 'success',
-        title: res.reservation?.replayed ? '已完成冪等重播確認' : '已確認扣點並送入正式高優佇列',
-        detail: `預扣 ${formatCredits(detail.current_revision.quote_credits)} 點，算圖完成後自動依實耗結算。`,
-      });
+      if (res.reservation?.replayed) {
+        onToast({
+          kind: 'info',
+          title: res.order.status === 'FAILED_REFUNDED' ? '這筆任務已退款' : ORDER_STATUS_META[res.order.status].label,
+          detail: '這次沒有再扣點。',
+        });
+      } else {
+        onToast({
+          kind: 'success',
+          title: '已確認扣點並送入正式高優佇列',
+          detail: `預扣 ${formatCredits(detail.current_revision.quote_credits)} 點，算圖完成後自動依實耗結算。`,
+        });
+      }
       await Promise.all([loadOrders(true), loadOrderDetail(detail.order.id, true)]);
     } catch (err) {
       const msg = formatApiError(err);
