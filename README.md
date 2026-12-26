@@ -4,9 +4,11 @@ A short-video workspace built with Go, PostgreSQL and React. Teams can compare t
 
 一支短片可能試了三個開場，最後只換掉第二個鏡頭。Studio Hub 把每次產生的素材和製作參數留在原鏡頭下，剪輯時可以選回舊版，和其他鏡頭重新合成。團隊共用一個點數帳戶，送出算圖任務時先預留點數，完成才結算，失敗則退回。
 
+[在瀏覽器試算預扣與退款](https://fagemx.github.io/cases/studio-hub/#ledger) · [看任務改派後怎麼處理遲交的成品](https://fagemx.github.io/cases/studio-hub/#lease)
+
 ## 100 點可以接幾筆訂單？
 
-[併發測試](internal/billing/service_test.go) 建立 50 筆不同訂單，用 50 個 goroutine 同時向同一個帳戶各預留 7 點。測試逐筆檢查回傳結果，再從帳本重算餘額。
+[併發測試](https://github.com/fagemx/studio-hub-demo/blob/5bf1b1a74592c868f092a2e1bca895f2b4b4e6a2/internal/billing/service_test.go#L70-L159) 建立 50 筆不同訂單，用 50 個 goroutine 同時向同一個帳戶各預留 7 點。測試會核對成功與拒絕的筆數，再[從帳本重算餘額](https://github.com/fagemx/studio-hub-demo/blob/5bf1b1a74592c868f092a2e1bca895f2b4b4e6a2/internal/billing/service_test.go#L128-L159)。
 
 | 初始點數 | 預留成功 | 餘額不足 | 已預留 | 可用餘額 |
 | ---: | ---: | ---: | ---: | ---: |
@@ -16,9 +18,9 @@ A short-video workspace built with Go, PostgreSQL and React. Teams can compare t
 
 ## 三個設計決定
 
-- **同一個帳戶依序扣點。** [帳務服務](internal/billing/service.go) 先鎖定訂單與錢包，再核對餘額和請求識別碼。共用同一個錢包的訂單需要等鎖，換來的是每筆都依最新餘額判斷。重送相同請求會取回原結果。
-- **預留點數和建立任務一起提交。** [任務服務](internal/engine/service.go) 在同一筆 PostgreSQL 交易中處理兩件事。[失敗測試](internal/engine/reservation_approval_test.go) 讓新增任務失敗，確認帳務一併回滾，重試後只有一份任務。
-- **逾時的工作者不能蓋掉新結果。** 工作者用 `FOR UPDATE SKIP LOCKED` 領取任務，每次領取都會取得新的租約版本。舊工作者即使稍後回報，也無法用過期版本結案。見[租約測試](internal/engine/hardening_test.go)。
+- **同一個帳戶依序扣點。** [帳務服務](https://github.com/fagemx/studio-hub-demo/blob/5bf1b1a74592c868f092a2e1bca895f2b4b4e6a2/internal/billing/service.go#L304-L368) 先鎖定訂單與錢包，再核對餘額和請求識別碼。共用同一個錢包的訂單需要等鎖，換來的是每筆都依最新餘額判斷。重送相同請求會取回原結果。
+- **預留點數和建立任務一起提交。** [任務服務](https://github.com/fagemx/studio-hub-demo/blob/5bf1b1a74592c868f092a2e1bca895f2b4b4e6a2/internal/engine/service.go#L514-L638) 把兩個步驟放在同一筆 PostgreSQL 交易裡。[失敗測試](https://github.com/fagemx/studio-hub-demo/blob/5bf1b1a74592c868f092a2e1bca895f2b4b4e6a2/internal/engine/reservation_approval_test.go#L144-L196) 刻意讓任務寫入失敗，確認點數沒有被占用，重試後只建立一筆任務。
+- **逾時的工作者不能蓋掉新結果。** 工作者用 `FOR UPDATE SKIP LOCKED` 領取任務，每次領取都會取得新的租約版本。舊工作者即使稍後回報，也無法用過期版本結案。見[租約測試](https://github.com/fagemx/studio-hub-demo/blob/5bf1b1a74592c868f092a2e1bca895f2b4b4e6a2/internal/engine/hardening_test.go#L51-L84)。
 
 ## 重現帳務與任務測試
 
