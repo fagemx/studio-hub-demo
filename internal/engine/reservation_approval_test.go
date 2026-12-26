@@ -146,6 +146,7 @@ func TestReservationApprovalRollsBackJobFailureThenCreatesOneLinkedJob(t *testin
 	h := newHarness(t)
 	order := quotedReservationOrder(t, h)
 	in := reservationApprovalInput(order)
+	events := h.broker.Subscribe(t.Context(), in.WorkspaceID)
 	failure := errors.New("injected queued-job insert failure")
 	if err := h.gdb.Callback().Create().Before("gorm:create").Register("test:approval-job-failure:"+uuid.NewString(), func(tx *gorm.DB) {
 		if tx.Statement.Context.Value(approvalFaultKey{}) == true && tx.Statement.Table == "job_steps" {
@@ -157,6 +158,7 @@ func TestReservationApprovalRollsBackJobFailureThenCreatesOneLinkedJob(t *testin
 	if _, err := h.engine.ApproveSpend(context.WithValue(context.Background(), approvalFaultKey{}, true), in); !errors.Is(err, failure) {
 		t.Fatalf("job failure was swallowed: %v", err)
 	}
+	assertNoApprovalEvents(t, events)
 	assertApprovalLedgerState(t, h, in.WorkspaceID, 0, 0, 0, 1)
 	var revision engine.OrderRevision
 	if err := h.gdb.First(&revision, "id = ?", order.CurrentRevision.ID).Error; err != nil || revision.ReservationID != nil {

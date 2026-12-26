@@ -6,22 +6,27 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/redis/go-redis/v9"
 	"gorm.io/gorm"
 
 	"github.com/studio-hub/studio-hub/internal/auth"
 	"github.com/studio-hub/studio-hub/internal/billing"
 	"github.com/studio-hub/studio-hub/internal/engine"
+	"github.com/studio-hub/studio-hub/internal/realtime"
+	"github.com/studio-hub/studio-hub/pkg/workercontract"
 )
 
 func TestApproveSpend_MixedRequestsAndReplay(t *testing.T) {
 	t.Parallel()
-	handler, db, cfg := setupTestServer(t)
+	rdb := newTestRedisClient(t)
+	handler, db, cfg := setupTestServerWithBroker(t, realtime.NewBroker(rdb))
 	user := registerAndLogin(t, handler, uuid.NewString()+"@example.test", "Password123!")
 	topup := doJSON(t, handler, http.MethodPost, "/api/v1/admin/topup", map[string]any{
 		"workspace_id": user.workspaceID, "credits": 100, "idempotency_key": uuid.NewString(),
@@ -32,6 +37,7 @@ func TestApproveSpend_MixedRequestsAndReplay(t *testing.T) {
 
 	order, revision, key := uuid.New(), uuid.New(), uuid.NewString()
 	line := "replay-" + uuid.NewString()
+	checkSignals := watchApprovalSignals(t, rdb, user.workspaceID, line, order)
 	seed := func(query string, args ...any) {
 		t.Helper()
 		if err := db.Exec(query, args...).Error; err != nil {
@@ -161,6 +167,11 @@ func TestApproveSpend_MixedRequestsAndReplay(t *testing.T) {
 		if (phase == "race" && created != 1) || (phase == "replay" && created != 0) {
 			t.Errorf("%s: %d fresh approvals", phase, created)
 		}
+		if phase == "race" {
+			checkSignals(jobID, "order.paid_queued", "wakeup")
+		} else {
+			checkSignals(jobID)
+		}
 	}
 
 	// A matching key must not make a request for another revision valid.
@@ -193,5 +204,96 @@ func TestApproveSpend_MixedRequestsAndReplay(t *testing.T) {
 	}
 	if wallet.AvailableCredits != 60 || wallet.FrozenCredits != 40 {
 		t.Fatalf("expected one freeze of 40: %+v", wallet)
+	}
+	// Fail the actual job and replay the same approval through both endpoints.
+	worker := map[string]string{"X-Worker-Secret": cfg.WorkerSecret}
+	claim := doJSON(t, handler, http.MethodPost, "/internal/v1/workers/claim", workercontract.ClaimRequest{
+		WorkerID: line, SupportedTypes: []string{line},
+	}, worker, nil)
+	var env workercontract.JobEnvelope
+	mustDecode(t, claim.Body.Bytes(), &env)
+	if claim.Code != http.StatusOK || env.JobID != jobID {
+		t.Fatalf("claim: %d %s", claim.Code, claim.Body.String())
+	}
+	fail := doJSON(t, handler, http.MethodPost, "/internal/v1/workers/jobs/"+jobID.String()+"/fail", workercontract.FailRequest{
+		WorkerID: line, LeaseToken: env.LeaseToken, Retryable: false, ErrorCode: "render_failed",
+	}, worker, nil)
+	if fail.Code != http.StatusOK {
+		t.Fatalf("fail: %d %s", fail.Code, fail.Body.String())
+	}
+	checkSignals(jobID, "job.claimed", "job.failed")
+	for _, tc := range requests {
+		if !tc.valid {
+			continue
+		}
+		rec := doJSON(t, handler, http.MethodPost, tc.path, tc.body, map[string]string{auth.CSRFHeaderName: user.csrf}, []*http.Cookie{user.cookie})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("replay after refund at %s: %d %s", tc.path, rec.Code, rec.Body.String())
+		}
+		var result billing.ReserveResult
+		if tc.path == approve {
+			var approval engine.ApproveSpendResult
+			mustDecode(t, rec.Body.Bytes(), &approval)
+			if approval.Order.Status != engine.OrderStatusFailedRefunded || approval.Job.ID != jobID || approval.Job.Status != engine.JobStatusFailed {
+				t.Fatalf("expected the original failed job: %+v", approval)
+			}
+			result = approval.Reservation
+		} else {
+			mustDecode(t, rec.Body.Bytes(), &result)
+		}
+		if !result.Replayed || result.Reservation.ID != reservationID || result.Reservation.Status != billing.ReservationStatusRefunded ||
+			result.Wallet.AvailableCredits != 100 || result.Wallet.FrozenCredits != 0 {
+			t.Fatalf("expected a refunded reservation at %s: %+v", tc.path, result)
+		}
+		checkSignals(jobID)
+	}
+}
+
+// Use one raw subscription so the worker's single-slot channel cannot coalesce
+// duplicate wakeups. A marker after each batch bounds the read without sleeps.
+func watchApprovalSignals(t *testing.T, rdb *redis.Client, workspace, worker string, order uuid.UUID) func(uuid.UUID, ...string) {
+	t.Helper()
+	ctx := t.Context()
+	events, wakeup, marker := "studio:events:"+workspace, "studio:jobs:wakeup:"+worker, "test:end:"+uuid.NewString()
+	sub := rdb.Subscribe(ctx, events, wakeup, marker)
+	t.Cleanup(func() { _ = sub.Close() })
+	for range 3 {
+		if _, err := sub.ReceiveTimeout(ctx, 5*time.Second); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return func(jobID uuid.UUID, want ...string) {
+		t.Helper()
+		if n, err := rdb.Publish(ctx, marker, "end").Result(); err != nil || n != 1 {
+			t.Fatalf("marker subscribers=%d err=%v", n, err)
+		}
+		var got []string
+		for {
+			raw, err := sub.ReceiveTimeout(ctx, 5*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			msg, ok := raw.(*redis.Message)
+			if !ok {
+				t.Fatalf("unexpected subscription message: %T", raw)
+			}
+			switch msg.Channel {
+			case events:
+				var ev realtime.Event
+				mustDecode(t, []byte(msg.Payload), &ev)
+				if ev.OrderID != order || ev.JobID == nil || *ev.JobID != jobID {
+					t.Fatalf("unexpected event: %+v", ev)
+				}
+				got = append(got, ev.Type)
+			case wakeup:
+				got = append(got, "wakeup")
+			case marker:
+				t.Logf("Redis notifications: %v", got)
+				if !slices.Equal(got, want) {
+					t.Errorf("notifications: got %v, want %v", got, want)
+				}
+				return
+			}
+		}
 	}
 }

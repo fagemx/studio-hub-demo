@@ -612,11 +612,15 @@ class SelfHealRealFFmpegRegressionTests(unittest.TestCase):
             Image.new("RGB", (127, 129), (30, 140, 220)).save(odd_png, "PNG")
 
             odd_mp4 = work / "odd_127x129.mp4"
+            # FFmpeg 6 rounds the color source down to even dimensions before
+            # encoding unless we select a full-resolution pixel format here.
             renderer._run_ffmpeg([
-                "-f", "lavfi", "-i", "color=c=#22AA66:s=127x129:r=30:d=1",
+                "-f", "lavfi", "-i", "color=c=#22AA66:s=127x129:r=30:d=1,format=yuv444p",
                 "-an", "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv444p",
                 str(odd_mp4),
             ])
+            source = next(s for s in renderer._probe_media(odd_mp4)["streams"] if s["codec_type"] == "video")
+            self.assertEqual((source["width"], source["height"]), (127, 129))
 
             odd_overlay = work / "odd_overlay.png"
             Image.new("RGBA", (63, 65), (240, 40, 40, 255)).save(odd_overlay, "PNG")
