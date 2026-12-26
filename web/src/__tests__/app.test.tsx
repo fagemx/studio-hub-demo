@@ -466,6 +466,8 @@ describe('Studio Hub Web Workbench UI', () => {
 
     // Wallet updates from 120 -> 111 available & 9 frozen
     expect(await screen.findByText('111')).toBeInTheDocument();
+    expect(screen.getByText('已確認扣點並送入正式高優佇列')).toBeInTheDocument();
+    expect(screen.getByText('預扣 9 點，算圖完成後自動依實耗結算。')).toBeInTheDocument();
     // Paid render_final job step must NOT be mislabeled as "0 點預演" even when no_spend=true
     expect(await screen.findByText('正式扣點 · 模擬')).toBeInTheDocument();
   });
@@ -487,13 +489,24 @@ describe('Studio Hub Web Workbench UI', () => {
     expect(await screen.findByText('秒傳去重命中')).toBeInTheDocument();
   });
 
-  it('prevents duplicate approval and reuses its idempotency key after an ambiguous network failure', async () => {
+  it.each([
+    ['FAILED_REFUNDED', '這筆任務已退款'],
+    ['COMPLETED', '成片已完成'],
+    ['RENDERING', '高畫質算圖中'],
+    ['PAID_QUEUED', '正式算圖排隊中'],
+  ])('reuses the approval key after a lost response and reports %s without announcing a new charge', async (status, title) => {
     const fallback = globalThis.fetch;
     const attempts: Record<string, unknown>[] = [];
     let reject!: (err: Error) => void;
     vi.stubGlobal('fetch', vi.fn<typeof fetch>((input, init) => {
       if (String(input).endsWith('/approve-spend')) {
         attempts.push(JSON.parse(String(init?.body)));
+        if (attempts.length === 2) {
+          return Promise.resolve(jsonResp({
+            order: { ...MOCK_ORDER_PREVIEW_READY.order, status },
+            reservation: { replayed: true },
+          }, 200));
+        }
         return new Promise((_resolve, fail) => { reject = fail; });
       }
       return fallback(input, init);
@@ -510,7 +523,9 @@ describe('Studio Hub Web Workbench UI', () => {
     fireEvent.click(button);
     expect(attempts).toHaveLength(2);
     expect(attempts[1].idempotency_key).toBe(attempts[0].idempotency_key);
-    await act(async () => reject(new TypeError('network response lost')));
+    const toast = (await screen.findByText('這次沒有再扣點。')).closest('[role="status"]');
+    expect(toast).toHaveTextContent(title);
+    expect(toast).not.toHaveTextContent(/預扣|結算|送入|已排隊/);
   });
 
   it('coalesces order event reloads and never allows parallel event requests', async () => {

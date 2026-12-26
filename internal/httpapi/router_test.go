@@ -22,12 +22,29 @@ import (
 	"github.com/studio-hub/studio-hub/internal/db"
 	"github.com/studio-hub/studio-hub/internal/engine"
 	"github.com/studio-hub/studio-hub/internal/httpapi"
+	"github.com/studio-hub/studio-hub/internal/realtime"
 	"github.com/studio-hub/studio-hub/internal/router"
 	"github.com/studio-hub/studio-hub/internal/router/mock"
 	"github.com/studio-hub/studio-hub/internal/security"
 )
 
 func setupTestServer(t *testing.T) (http.Handler, *gorm.DB, config.Config) {
+	t.Helper()
+	return setupTestServerWithBroker(t, nil)
+}
+
+func newTestRedisClient(t *testing.T) *redis.Client {
+	t.Helper()
+	addr := os.Getenv("STUDIO_REDIS_ADDR")
+	if addr == "" {
+		addr = "127.0.0.1:16379"
+	}
+	rdb := redis.NewClient(&redis.Options{Addr: addr})
+	t.Cleanup(func() { _ = rdb.Close() })
+	return rdb
+}
+
+func setupTestServerWithBroker(t *testing.T, broker *realtime.Broker) (http.Handler, *gorm.DB, config.Config) {
 	t.Helper()
 	dsn := os.Getenv("STUDIO_DATABASE_URL")
 	if dsn == "" {
@@ -54,12 +71,7 @@ func setupTestServer(t *testing.T) (http.Handler, *gorm.DB, config.Config) {
 		AdminToken:   "test_admin_secret",
 	}
 
-	redisAddr := os.Getenv("STUDIO_REDIS_ADDR")
-	if redisAddr == "" {
-		redisAddr = "127.0.0.1:16379"
-	}
-	rdb := redis.NewClient(&redis.Options{Addr: redisAddr})
-	t.Cleanup(func() { _ = rdb.Close() })
+	rdb := newTestRedisClient(t)
 
 	billSvc := billing.NewService(gdb)
 	orch := router.NewOrchestrator(gdb, []router.VideoProvider{
@@ -72,7 +84,7 @@ func setupTestServer(t *testing.T) (http.Handler, *gorm.DB, config.Config) {
 		Redis:        rdb,
 		Auth:         auth.NewService(gdb).WithRedis(rdb).WithBcryptCost(bcrypt.MinCost),
 		Billing:      billSvc,
-		Engine:       engine.NewService(engine.Deps{DB: gdb, Billing: billSvc, NoSpend: true}),
+		Engine:       engine.NewService(engine.Deps{DB: gdb, Billing: billSvc, Broker: broker, NoSpend: true}),
 		Orchestrator: orch,
 		RateLimiter:  security.NewRateLimiter(rdb, "test:rl:"+uuid.NewString()),
 	})

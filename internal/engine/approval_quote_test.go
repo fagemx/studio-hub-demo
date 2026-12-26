@@ -8,7 +8,9 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/studio-hub/studio-hub/internal/billing"
 	"github.com/studio-hub/studio-hub/internal/engine"
+	"github.com/studio-hub/studio-hub/internal/realtime"
 	"github.com/studio-hub/studio-hub/pkg/workercontract"
 )
 
@@ -106,15 +108,82 @@ func TestApprovalQuoteChangedAfterRefund(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	events := h.broker.Subscribe(t.Context(), in.WorkspaceID)
 	rejectChangedQuote(t, h, in, "different-quote")
 	checkQuoteReplay(t, h, in, original, engine.OrderStatusFailedRefunded)
+	assertNoApprovalEvents(t, events)
 	assertApprovalLedgerState(t, h, in.WorkspaceID, 0, 1, 1, 3)
+}
+
+// The in-process broker enqueues synchronously before ApproveSpend returns.
+func assertNoApprovalEvents(t *testing.T, events <-chan realtime.Event) {
+	t.Helper()
+	select {
+	case ev := <-events:
+		t.Fatalf("unexpected approval notification: %s, status %s", ev.Type, ev.Status)
+	default:
+	}
+}
+
+func TestApprovalReplayDuringAndAfterRender(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	in := reservationApprovalInput(quotedReservationOrder(t, h))
+	original := approveOriginalQuote(t, h, in)
+	const worker = "replay-render"
+	env, err := h.engine.ClaimJob(t.Context(), workercontract.ClaimRequest{
+		WorkerID: worker, SupportedTypes: []string{original.Job.WorkerType},
+	})
+	if err != nil || env == nil || env.JobID != original.Job.ID {
+		t.Fatalf("claim render: %+v %v", env, err)
+	}
+	events := h.broker.Subscribe(t.Context(), in.WorkspaceID)
+	checkQuoteReplay(t, h, in, original, engine.OrderStatusRendering)
+	assertNoApprovalEvents(t, events)
+	if _, err := h.engine.CompleteJob(t.Context(), env.JobID, workercontract.CompleteRequest{
+		WorkerID: worker, LeaseToken: env.LeaseToken, ActualCredits: 10,
+		VideoStorageKey: env.OutputTargets.VideoStorageKey, ManifestStorageKey: env.OutputTargets.ManifestStorageKey,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case ev := <-events:
+		if ev.Type != "order.completed" || ev.Status != engine.OrderStatusCompleted || ev.JobID == nil || *ev.JobID != env.JobID {
+			t.Fatalf("unexpected completion: %+v", ev)
+		}
+	default:
+		t.Fatal("missing completion notification")
+	}
+	checkQuoteReplay(t, h, in, original, engine.OrderStatusCompleted)
+	assertNoApprovalEvents(t, events)
+}
+
+func TestApprovalQueuesNewJobWithExistingReservation(t *testing.T) {
+	t.Parallel()
+	h := newHarness(t)
+	in := reservationApprovalInput(quotedReservationOrder(t, h))
+	// A prior reservation alone does not mean the render was already queued.
+	res, err := h.billing.ReserveCredits(t.Context(), billing.ReserveInput{
+		WorkspaceID: in.WorkspaceID, OrderID: in.OrderID, RevisionID: in.ExpectedRevisionID,
+		IdempotencyKey: in.IdempotencyKey, Credits: *in.ExpectedCredits,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := h.broker.Subscribe(t.Context(), in.WorkspaceID)
+	got, err := h.engine.ApproveSpend(t.Context(), in)
+	if err != nil || !got.Reservation.Replayed || got.Reservation.Reservation.ID != res.Reservation.ID {
+		t.Fatalf("expected to reuse the existing reservation: %+v %v", got, err)
+	}
+	assertQueuedOnce(t, events, in, got.Job.ID)
+	assertApprovalLedgerState(t, h, in.WorkspaceID, 10, 1, 1, 2)
 }
 
 func TestApprovalQuoteMixedConcurrentRequests(t *testing.T) {
 	t.Parallel()
 	h := newHarness(t)
 	in := reservationApprovalInput(quotedReservationOrder(t, h))
+	events := h.broker.Subscribe(t.Context(), in.WorkspaceID)
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 
@@ -199,5 +268,20 @@ func TestApprovalQuoteMixedConcurrentRequests(t *testing.T) {
 	if fresh != 1 || replayed != 9 || rejected != 10 {
 		t.Errorf("fresh=%d replayed=%d rejected=%d, want 1/9/10", fresh, replayed, rejected)
 	}
+	assertQueuedOnce(t, events, in, job)
 	assertApprovalLedgerState(t, h, in.WorkspaceID, 10, 1, 1, 2)
+}
+
+func assertQueuedOnce(t *testing.T, events <-chan realtime.Event, in engine.ApproveSpendInput, job uuid.UUID) {
+	t.Helper()
+	select {
+	case ev := <-events:
+		if ev.Type != "order.paid_queued" || ev.Status != engine.OrderStatusPaidQueued || ev.OrderID != in.OrderID ||
+			ev.RevisionID == nil || *ev.RevisionID != in.ExpectedRevisionID || ev.JobID == nil || *ev.JobID != job {
+			t.Fatalf("unexpected queue notification: %+v", ev)
+		}
+	default:
+		t.Fatal("missing queue notification")
+	}
+	assertNoApprovalEvents(t, events)
 }
