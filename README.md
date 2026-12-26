@@ -16,10 +16,16 @@ A short-video workspace built with Go, PostgreSQL and React. Teams can compare t
 
 這組測試直接呼叫 Go 服務，連接 PostgreSQL，驗證多人爭用餘額時的帳務結果。沒有經過 HTTP，也沒有量測算圖速度或每秒吞吐量。
 
+## 確認扣點後斷線，再按一次會怎樣？
+
+如果伺服器已經預留點數，用原報價和相同的請求識別碼重送，就能取回原來的算圖任務。即使報價剛過期，也不用再扣一次點數。
+
+另一個分頁若沿用同一個識別碼，卻送出舊報價，過去也會收到成功回覆。現在 API 會回報衝突（HTTP 409）。[看修正前後的差別與併發測試](https://github.com/fagemx/studio-hub-demo/pull/1)
+
 ## 三個設計決定
 
 - **同一個帳戶依序扣點。** [帳務服務](https://github.com/fagemx/studio-hub-demo/blob/5bf1b1a74592c868f092a2e1bca895f2b4b4e6a2/internal/billing/service.go#L304-L368) 先鎖定訂單與錢包，再核對餘額和請求識別碼。共用同一個錢包的訂單需要等鎖，換來的是每筆都依最新餘額判斷。重送相同請求會取回原結果。
-- **預留點數和建立任務一起提交。** [任務服務](https://github.com/fagemx/studio-hub-demo/blob/5bf1b1a74592c868f092a2e1bca895f2b4b4e6a2/internal/engine/service.go#L514-L638) 把兩個步驟放在同一筆 PostgreSQL 交易裡。[失敗測試](https://github.com/fagemx/studio-hub-demo/blob/5bf1b1a74592c868f092a2e1bca895f2b4b4e6a2/internal/engine/reservation_approval_test.go#L144-L196) 刻意讓任務寫入失敗，確認點數沒有被占用，重試後只建立一筆任務。
+- **預留點數和建立任務一起提交。** [任務服務](https://github.com/fagemx/studio-hub-demo/blob/80984fa81014cf6fe1032dbcc27efa9cf5c79e66/internal/engine/service.go#L514-L662) 把兩個步驟放在同一筆 PostgreSQL 交易裡。[失敗測試](https://github.com/fagemx/studio-hub-demo/blob/5bf1b1a74592c868f092a2e1bca895f2b4b4e6a2/internal/engine/reservation_approval_test.go#L144-L196) 刻意讓任務寫入失敗，確認點數沒有被占用，重試後只建立一筆任務。
 - **逾時的工作者不能蓋掉新結果。** 工作者用 `FOR UPDATE SKIP LOCKED` 領取任務，每次領取都會取得新的租約版本。舊工作者即使稍後回報，也無法用過期版本結案。見[租約測試](https://github.com/fagemx/studio-hub-demo/blob/5bf1b1a74592c868f092a2e1bca895f2b4b4e6a2/internal/engine/hardening_test.go#L51-L84)。
 
 ## 重現帳務與任務測試
@@ -31,6 +37,7 @@ go mod download
 .\scripts\dev-up.ps1
 .\scripts\check.ps1 -Package ./internal/billing
 .\scripts\check.ps1 -Package ./internal/engine
+.\scripts\check.ps1 -Package ./internal/httpapi
 ```
 
 開發腳本會啟動 PostgreSQL 16、Redis 和 MinIO，並建立 `studio_hub_test`。帳務測試輸出可搜尋 `TestReserveCredits_50GoroutinesZeroOverspend`。

@@ -547,6 +547,11 @@ func (s *Service) ApproveSpend(ctx context.Context, in ApproveSpendInput) (Appro
 			}
 		}
 
+		// A matching key can only replay the quote that was approved.
+		if rev.QuoteHash == "" || rev.QuoteHash != quoteHash {
+			return ErrQuoteMismatch
+		}
+
 		// Idempotent replay if the same reservation key already approved this revision.
 		if ord.Status != OrderStatusPreviewReady {
 			if rev.ReservationID != nil {
@@ -584,10 +589,8 @@ func (s *Service) ApproveSpend(ctx context.Context, in ApproveSpendInput) (Appro
 			return fmt.Errorf("%w: approve-spend requires PREVIEW_READY status, got %s", ErrInvalidState, ord.Status)
 		}
 
+		// Expiry gates new spending. A retry can still retrieve a prior approval.
 		now := time.Now().UTC()
-		if rev.QuoteHash == "" || rev.QuoteHash != quoteHash {
-			return ErrQuoteMismatch
-		}
 		if rev.QuoteExpiresAt == nil || now.After(*rev.QuoteExpiresAt) {
 			return ErrQuoteExpired
 		}
